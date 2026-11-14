@@ -3,5 +3,6 @@
   <ItemGroup>
     <ProjectReference Include="../CSweet.ConnectionService.OAuth/CSweet.ConnectionService.OAuth.csproj" />
     <ProjectReference Include="../CSweet.ConnectionService.OAuth.Google/CSweet.ConnectionService.OAuth.Google.csproj" />
+    <ProjectReference Include="../CSweet.ConnectionService.MobileRelay/CSweet.ConnectionService.MobileRelay.csproj" />
   </ItemGroup>
 </Project>

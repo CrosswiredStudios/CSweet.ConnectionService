@@ -1,5 +1,6 @@
 using CSweet.ConnectionService;
 using CSweet.ConnectionService.Core;
+using CSweet.ConnectionService.MobileRelay;
 using CSweet.ConnectionService.OAuth.Google;
 
 if (args.Contains("--local-setup", StringComparer.Ordinal))
@@ -31,8 +32,20 @@ if (args.Contains("--local-setup", StringComparer.Ordinal))
 }
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration.GetValue<bool>("MobileRelay:RelayOnly"))
+{
+    // Dedicated relay deployment: no managed OAuth store, keys or provider adapters in this process.
+    builder.AddMobileRelay();
+    var relay = builder.Build();
+    if (relay.Services.GetService<MobileRelayRouter>() is null) throw new InvalidOperationException("MobileRelay:RelayOnly requires MobileRelay:Enabled.");
+    relay.UseRelayOnlyHosting();
+    relay.MapConnectionModules();
+    relay.Run();
+    return;
+}
 builder.AddManagedOAuth();
 builder.Services.AddGoogleOAuthSupport();
+builder.AddMobileRelay(); // off unless MobileRelay:Enabled
 var app = builder.Build();
 await app.InitializeManagedOAuth(args);
 if (args.Contains("--initialize-store", StringComparer.Ordinal) || args.Contains("--migrate-store", StringComparer.Ordinal)) return;
@@ -55,6 +68,7 @@ if (args.Contains("--owner-admin", StringComparer.Ordinal))
     return;
 }
 app.UseManagedOAuth();
+app.UseMobileRelay();
 app.MapConnectionModules();
 app.MapOAuthCredentialImports();
 app.Run();

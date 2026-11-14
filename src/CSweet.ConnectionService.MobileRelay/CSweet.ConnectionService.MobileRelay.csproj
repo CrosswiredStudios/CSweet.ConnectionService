@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../CSweet.ConnectionService.Core/CSweet.ConnectionService.Core.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.15" />
+    <PackageReference Include="MessagePack" Version="2.5.307" />
+  </ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="CSweet.ConnectionService.Tests" /></ItemGroup>
+</Project>
