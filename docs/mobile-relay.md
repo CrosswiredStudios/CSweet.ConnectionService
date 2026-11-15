@@ -53,7 +53,7 @@ A directory ticket is accepted only for a route the operator bound to the same `
 Runs next to the Market stack and uses its tunnel connector.
 
 1. Market: create `secrets/account-issuer-relay-ticket.pem` (see the Market deployment guide, section 7) and redeploy; read the public key from `https://account.c-sweet.com/api/directory/ticket-key`.
-2. Cloudflare: add public hostname `connections.c-sweet.com` → `http://172.29.42.20:8080` on the same tunnel. WebSockets are on by default; do not put Cloudflare Access or a browser challenge in front of `/hubs/`.
+2. Cloudflare: add public hostname `connections.c-sweet.com` → `http://172.29.42.20:8080` on the same tunnel. WebSockets are on by default; do not put Cloudflare Access or a browser challenge in front of `/hubs/`: add a WAF custom rule for that hostname with action **Skip** (custom rules, rate limiting, managed rules, Super Bot Fight Mode), since Headquarters and phones connect without a browser.
 3. Create `.env.relay` (not committed):
 
    ```text
