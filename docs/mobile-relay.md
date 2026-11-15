@@ -29,12 +29,12 @@ A directory ticket is accepted only for a route the operator bound to the same `
 ## Local test with an Android phone
 
 1. Start the Market AppHost. Copy the relay ticket key from the Market log line "Relay ticket public key", or from `http://localhost:5163/api/directory/ticket-key`.
-2. In Headquarters' `appsettings.Development.json` set `MobileRelay:Enabled` to `true` (origin `http://localhost:8080/`, route `dev-hq`). Start Headquarters and copy the installation id and route key from the log line "Mobile relay … route dev-hq".
+2. In Headquarters' `appsettings.Development.json` set `MobileRelay:Enabled` to `true` (origin `http://localhost:5190/`, route `dev-hq`). Start Headquarters and copy the installation id and route key from the log line "Mobile relay … route dev-hq".
 3. Start the relay from this repository (PowerShell):
 
    ```powershell
    $env:ASPNETCORE_ENVIRONMENT = "Development"
-   $env:ASPNETCORE_URLS = "http://localhost:8080"
+   $env:ASPNETCORE_URLS = "http://localhost:5190"
    $env:MobileRelay__Enabled = "true"
    $env:MobileRelay__RelayOnly = "true"
    $env:MobileRelay__DirectoryTicketKey = "<Market relay ticket key>"
@@ -45,7 +45,7 @@ A directory ticket is accepted only for a route the operator bound to the same `
    ```
 
    Headquarters retries every few seconds and logs "Attached to the mobile relay as route dev-hq".
-4. `adb reverse tcp:5163 tcp:5163` and `adb reverse tcp:8080 tcp:8080`.
+4. `adb reverse tcp:5163 tcp:5163` and `adb reverse tcp:5190 tcp:5190`.
 5. In the app open the Headquarters and tap **Connect**. Expected: "Connected securely to … (TLS 1.3)" and a note that the phone still needs approval.
 
 ## Mac Studio behind Cloudflare
