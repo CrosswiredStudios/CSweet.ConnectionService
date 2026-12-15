@@ -20,6 +20,8 @@ public sealed class MobileRelayOptions
 {
     public const string Section = "MobileRelay";
     public bool Enabled { get; set; }
+    /// <summary>Dedicated hosted relay only. Trust directory-signed installation bindings for automatic routes.</summary>
+    public bool AllowDirectoryRoutes { get; set; }
     /// <summary>Operator-provisioned routes. Each names the Headquarters connector key allowed to attach to it.</summary>
     public List<MobileRelayRoute> Routes { get; set; } = [];
     public int MaxFrameBytes { get; set; } = 32 * 1024;
@@ -236,6 +238,51 @@ public sealed class MobileRelayHub(MobileRelayRouter router, IOptions<MobileRela
         if (!MobileRelayProofs.TryParseKey(route.HeadquartersKey, out var key, out _) ||
             !MobileRelayProofs.Verify(key, MobileRelayProofs.AttachMessage(routeId, TakeNonce()), signature))
             throw new HubException("The Headquarters proof was rejected.");
+        await AttachAsync(routeId);
+    }
+
+    public async Task AttachHostedHeadquarters(string routeId, string signature, string authorization)
+    {
+        var nonce = TakeNonce();
+        var installation = DirectoryInstallation(routeId);
+        if (installation is null || !VerifyAuthorization(installation, authorization, out var key) ||
+            !MobileRelayProofs.Verify(key, MobileRelayProofs.AttachMessage(routeId, nonce), signature))
+            throw new HubException("The hosted route proof was rejected.");
+        await AttachAsync(routeId);
+    }
+
+    // A route belongs to exactly one directory installation. Reconstruct it on every attach and
+    // phone admission, so no mutable registry or operator file needs to survive a restart.
+    private string? DirectoryInstallation(string? routeId)
+    {
+        if (!options.Value.AllowDirectoryRoutes || routeId is not { Length: 35 } ||
+            !routeId.StartsWith("hq-", StringComparison.Ordinal) ||
+            !Guid.TryParseExact(routeId.AsSpan(3), "N", out var id) || id == Guid.Empty ||
+            routeId != $"hq-{id:N}" || options.Value.Routes.Any(x => x.RouteId == routeId))
+            return null;
+        return id.ToString("D");
+    }
+
+    private bool VerifyAuthorization(string installation, string? authorization, out byte[] key)
+    {
+        key = [];
+        if (authorization is not { Length: > 0 and <= 1024 } ||
+            !MobileRelayProofs.TryParseKey(options.Value.DirectoryTicketKey, out var directoryKey, out _)) return false;
+        var dot = authorization.IndexOf('.');
+        if (dot <= 0) return false;
+        byte[] body;
+        try { body = Base64Url.Decode(authorization[..dot]); }
+        catch (FormatException) { return false; }
+        if (!MobileRelayProofs.Verify(directoryKey, body, authorization[(dot + 1)..])) return false;
+        var fields = Encoding.UTF8.GetString(body).Split('\n');
+        var now = time.GetUtcNow().ToUnixTimeSeconds();
+        return fields.Length == 4 && fields[0] == "csweet-hosted-route-v1" && fields[1] == installation &&
+            long.TryParse(fields[3], out var expires) && expires > now && expires <= now + 180 &&
+            MobileRelayProofs.TryParseKey(fields[2], out key, out _);
+    }
+
+    private async Task AttachAsync(string routeId)
+    {
         var (previous, closed) = router.AttachHeadquarters(routeId, Context.ConnectionId);
         foreach (var channel in closed) await Clients.Client(channel.Peer).SendAsync("ChannelClosed", channel.ChannelId, "headquarters_replaced");
         if (previous is not null) await Clients.Client(previous).SendAsync("Detached", "replaced");
@@ -244,7 +291,10 @@ public sealed class MobileRelayHub(MobileRelayRouter router, IOptions<MobileRela
     public async Task<string> OpenChannel(string routeId, string ticket, string phoneKey, string signature)
     {
         var settings = options.Value;
-        var route = Route(routeId);
+        // Automatic routes accept only directory tickets. No static HQ ticket key is supplied.
+        var route = DirectoryInstallation(routeId) is { } id
+            ? new MobileRelayRoute { RouteId = routeId, InstallationId = id }
+            : Route(routeId);
         var nonce = TakeNonce();
         if (!MobileRelayProofs.TryReadTicket(ticket, out var ticketRoute, out var ticketInstallation, out var ticketThumbprint, out var expiresAt, out var body, out var ticketSignature) ||
             ticketRoute != routeId || !TicketSignedByTrustedIssuer(route, ticketInstallation, body, ticketSignature))

@@ -1,5 +1,5 @@
 # Relay-only deployment of the mobile relay (H4) next to the Market stack on the Mac Studio.
-# The Market stack's Cloudflare tunnel connector (172.29.42.10) forwards connections.c-sweet.com here.
+# The Market stack's Cloudflare tunnel connector (172.29.42.10) forwards mobile.c-sweet.app here.
 # Fill .env.relay from docs/mobile-relay.md, then: docker compose -f compose.relay.yml --env-file .env.relay up -d --build
 name: csweet-relay
 
@@ -10,11 +10,13 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       MobileRelay__Enabled: "true"
       MobileRelay__RelayOnly: "true"
+      MobileRelay__AllowDirectoryRoutes: "true"
       MobileRelay__KnownProxyAddresses__0: 172.29.42.10
       MobileRelay__DirectoryTicketKey: ${RELAY_DIRECTORY_TICKET_KEY:?Set the Market relay ticket public key}
-      MobileRelay__Routes__0__RouteId: ${RELAY_ROUTE_ID:?Set the route id}
-      MobileRelay__Routes__0__HeadquartersKey: ${RELAY_ROUTE_HEADQUARTERS_KEY:?Set the Headquarters route key}
-      MobileRelay__Routes__0__InstallationId: ${RELAY_ROUTE_INSTALLATION_ID:?Set the installation id}
+      # Preserve an existing operator route during rollout. New installations need no entries.
+      MobileRelay__Routes__0__RouteId: ${RELAY_ROUTE_ID:-}
+      MobileRelay__Routes__0__HeadquartersKey: ${RELAY_ROUTE_HEADQUARTERS_KEY:-}
+      MobileRelay__Routes__0__InstallationId: ${RELAY_ROUTE_INSTALLATION_ID:-}
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m

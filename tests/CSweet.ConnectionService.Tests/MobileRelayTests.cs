@@ -34,6 +34,7 @@ public sealed class MobileRelayTests : IAsyncLifetime
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["MobileRelay:Enabled"] = "true",
+            ["MobileRelay:AllowDirectoryRoutes"] = "true",
             ["MobileRelay:MaxFrameBytes"] = "1024",
             ["MobileRelay:Routes:0:RouteId"] = Route,
             ["MobileRelay:Routes:0:HeadquartersKey"] = Key(_headquartersKey),
@@ -52,6 +53,44 @@ public sealed class MobileRelayTests : IAsyncLifetime
     {
         foreach (var connection in _connections) await connection.DisposeAsync();
         await _app.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Unconfigured_route_requires_directory_authorization_and_active_key_proof()
+    {
+        var route = $"hq-{Guid.Parse(Installation):N}";
+        var hq = await Connect();
+        var phone = await Connect();
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        string Grant(ECDsa issuer, long until)
+        {
+            var body = $"csweet-hosted-route-v1\n{Installation}\n{Key(_headquartersKey)}\n{until}";
+            return B64(Encoding.UTF8.GetBytes(body)) + "." + Sign(issuer, body);
+        }
+        async Task AttachRoute(HubConnection connection, string id, ECDsa key, string proof)
+        {
+            var challenge = await connection.InvokeAsync<string>("Challenge");
+            await connection.InvokeAsync("AttachHostedHeadquarters", id, Sign(key, MobileRelayProofs.AttachMessage(id, challenge)), proof);
+        }
+        async Task<string> OpenRoute(string ticket)
+        {
+            var nonce = await phone.InvokeAsync<string>("Challenge");
+            return await phone.InvokeAsync<string>("OpenChannel", route, ticket, Key(_phoneKey), Sign(_phoneKey, MobileRelayProofs.OpenMessage(route, nonce)));
+        }
+        var grant = Grant(_directoryKey, now + 120);
+        await Assert.ThrowsAsync<HubException>(() => AttachRoute(hq, route, _phoneKey, grant));
+        await Assert.ThrowsAsync<HubException>(() => AttachRoute(hq, route, _headquartersKey, Grant(_phoneKey, now + 120)));
+        await Assert.ThrowsAsync<HubException>(() => AttachRoute(hq, route, _headquartersKey, Grant(_directoryKey, now - 1)));
+        await Assert.ThrowsAsync<HubException>(() => AttachRoute(hq, $"hq-{Guid.NewGuid():N}", _headquartersKey, grant));
+        await Assert.ThrowsAsync<HubException>(() => AttachRoute(hq, Route, _headquartersKey, grant));
+        await AttachRoute(hq, route, _headquartersKey, grant);
+        await Assert.ThrowsAsync<HubException>(() => OpenRoute(Ticket(_headquartersKey, Thumbprint(_phoneKey), route: route)));
+        await Assert.ThrowsAsync<HubException>(() => OpenRoute(DirectoryTicket(_directoryKey, Guid.NewGuid().ToString("D"), Thumbprint(_phoneKey), route: route)));
+        var valid = DirectoryTicket(_directoryKey, Installation, Thumbprint(_phoneKey), route: route);
+        Assert.NotEmpty(await OpenRoute(valid));
+        await hq.StopAsync();
+        await AttachRoute(await Connect(), route, _headquartersKey, Grant(_directoryKey, now + 121));
+        Assert.NotEmpty(await OpenRoute(valid));
     }
 
     [Fact]
